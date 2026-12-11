@@ -2,12 +2,10 @@ package com.wdiscute.libtooltips;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.network.chat.contents.PlainTextContents;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 
-import java.util.ArrayList;
 import java.util.List;
 
 public class MotionEffect
@@ -62,7 +60,7 @@ public class MotionEffect
 
         MutableComponent resolved = Tooltips.resolveTagsToComponent(content, stack, entity);
 
-        List<MutableComponent> chars = flattenToChars(resolved);
+        List<MutableComponent> chars = Tooltips.flattenToChars(resolved);
 
         MutableComponent result = Component.empty();
         int length = chars.size();
@@ -71,9 +69,12 @@ public class MotionEffect
             double offset = length <= 1 ? 0 : phase * i / (length - 1);
 
             MutableComponent c = chars.get(i);
-            String marker = buildMarker(type, amplitude, wave, uniform ? 0 : offset);
 
-            result.append(c.setStyle(c.getStyle().withInsertion(marker)));
+            //inner motion tags win over this one
+            if (c.getStyle().getInsertion() == null)
+                c.setStyle(c.getStyle().withInsertion(buildMarker(type, amplitude, wave, uniform ? 0 : offset)));
+
+            result.append(c);
         }
 
         return result;
@@ -130,26 +131,5 @@ public class MotionEffect
         }
 
         return new Entry(type, amplitude, wave, offset);
-    }
-
-    //flattens the possibly nested translation key ie a color/rgb inside motion tag
-    public static List<MutableComponent> flattenToChars(Component component)
-    {
-        List<MutableComponent> out = new ArrayList<>();
-        flatten(component, out);
-        return out;
-    }
-
-    private static void flatten(Component component, List<MutableComponent> out)
-    {
-        if (component.getContents() instanceof PlainTextContents plain)
-        {
-            String text = plain.text();
-            for (int i = 0; i < text.length(); i++)
-                out.add(Component.literal(String.valueOf(text.charAt(i))).withStyle(component.getStyle()));
-        }
-
-        for (Component sibling : component.getSiblings())
-            flatten(sibling, out);
     }
 }
