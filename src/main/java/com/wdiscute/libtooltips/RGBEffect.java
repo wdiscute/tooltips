@@ -6,6 +6,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 
 import java.awt.*;
+import java.util.List;
 
 public class RGBEffect
 {
@@ -14,15 +15,23 @@ public class RGBEffect
 
     public static MutableComponent process(String text, ItemStack stack, Entity entity)
     {
+        //resolve tags inside the text
+        List<MutableComponent> chars = Tooltips.flattenToChars(Tooltips.resolveTagsToComponent(text, stack, entity));
+
         MutableComponent component = Component.empty();
 
         double time = System.nanoTime() * 1.0e-9;
 
         //rgb each letter based on offset
-        for (int i = 0, len = text.length(); i < len; i++)
+        for (int i = 0; i < chars.size(); i++)
         {
-            char c = text.charAt(i);
-            component.append(Component.literal(Character.toString(c)).withColor(getColorForIndex(i, time)));
+            MutableComponent c = chars.get(i);
+
+            //inner color tags win over this one
+            if (c.getStyle().getColor() == null)
+                c.setStyle(c.getStyle().withColor(getColorForIndex(i, time)));
+
+            component.append(c);
         }
 
         return component;

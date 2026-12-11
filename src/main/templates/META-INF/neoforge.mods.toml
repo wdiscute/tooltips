@@ -4,14 +4,16 @@ loaderVersion="[2,]"
 
 license="${mod_license}"
 
+issueTrackerURL="https://github.com/wdiscute/tooltips/issues" #optional
+
 [[mods]]
 modId="${mod_id}"
 version="${mod_version}"
 iconFile = "icon.png"
-displayURL="https://www.curseforge.com/minecraft/mc-mods/libtooltips"
+displayURL="https://cloudywd.dev/mods/libtooltips/"
 displayName="${mod_name}"
 authors="${mod_authors}"
-description='''A Minecraft library that adds tooltips \nto items through translation keys and (a bit) more!'''
+description='''A Minecraft library that adds tooltips to items through translation keys and (a bit) more!'''
 
 [[mixins]]
 config="libtooltips.mixins.json"
