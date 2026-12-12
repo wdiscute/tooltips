@@ -4,15 +4,17 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.serialization.Codec;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
-import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.locale.Language;
+import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.contents.PlainTextContents;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.*;
 import net.neoforged.api.distmarker.Dist;
@@ -39,6 +41,7 @@ import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -315,6 +318,112 @@ public class Tooltips
 
         for (Component sibling : component.getSiblings())
             flatten(sibling, style, out);
+    }
+
+    /**
+     * Whether this library adds tooltips to the stack, so wrapping is only changed for those tooltips and vanilla ones stay as they are.
+     */
+    public static boolean hasTooltips(ItemStack stack)
+    {
+        if (stack.isEmpty()) return false;
+        if (!Config.ENABLE_TOOLTIPS.get()) return false;
+
+        //data components
+        if (!stack.getOrDefault(TOOLTIP_ALWAYS, List.of()).isEmpty()) return true;
+        if (!stack.getOrDefault(TOOLTIP_SHIFT, List.of()).isEmpty()) return true;
+
+        //interface
+        if (stack.getItem() instanceof ItemTooltip it)
+        {
+            if (!it.getAlwaysTooltips(stack).isEmpty()) return true;
+            if (!it.getShiftTooltips(stack).isEmpty()) return true;
+        }
+
+        //translation keys
+        Identifier id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        String base = id.getNamespace() + "." + id.getPath();
+        if (Language.getInstance().getLanguageData().get("tooltip.always." + base + ".0") != null) return true;
+        return Language.getInstance().getLanguageData().get("tooltip." + base + ".0") != null;
+    }
+
+    private record TextPart(String text, Style style) {}
+
+    /**
+     * Wraps text to maxWidth like Font.split, but a line that starts with spaces keeps that indent on its wrapped lines.
+     * Newlines split the text into separate lines first, each keeping its own indent.
+     */
+    public static List<FormattedCharSequence> wrapWithIndent(FormattedText text, Font font, int maxWidth)
+    {
+        //split into lines at newlines, keeping every part's style
+        List<List<TextPart>> lines = new ArrayList<>();
+        lines.add(new ArrayList<>());
+
+        text.visitUnbounded((style, contents) ->
+        {
+            String[] pieces = contents.split("\n", -1);
+            for (int i = 0; i < pieces.length; i++)
+            {
+                //every newline starts a new line
+                if (i > 0)
+                    lines.add(new ArrayList<>());
+
+                if (!pieces[i].isEmpty())
+                    lines.getLast().add(new TextPart(pieces[i], style));
+            }
+
+            return Optional.empty();
+        }, Style.EMPTY);
+
+        List<FormattedText> wrapped = new ArrayList<>();
+        for (List<TextPart> line : lines)
+            wrapped.addAll(wrapLineWithIndent(line, font, maxWidth));
+
+        return Language.getInstance().getVisualOrder(wrapped);
+    }
+
+    private static List<FormattedText> wrapLineWithIndent(List<TextPart> parts, Font font, int maxWidth)
+    {
+        StringBuilder plain = new StringBuilder();
+        List<FormattedText> whole = new ArrayList<>();
+        for (TextPart part : parts)
+        {
+            plain.append(part.text());
+            whole.add(FormattedText.of(part.text(), part.style()));
+        }
+
+        //empty lines stay as one empty line, the splitter would drop them
+        if (plain.isEmpty()) return List.of(FormattedText.EMPTY);
+
+        int spaces = 0;
+        while (spaces < plain.length() && plain.charAt(spaces) == ' ')
+            spaces++;
+
+        String indent = " ".repeat(spaces);
+        int indentWidth = font.width(indent);
+
+        //no indent, only spaces, or an indent too wide to leave room for text, wrap normally
+        if (spaces == 0) return font.getSplitter().splitLines(FormattedText.composite(whole), maxWidth, Style.EMPTY);
+        if (spaces == plain.length()) return font.getSplitter().splitLines(FormattedText.composite(whole), maxWidth, Style.EMPTY);
+        if (indentWidth * 2 > maxWidth) return font.getSplitter().splitLines(FormattedText.composite(whole), maxWidth, Style.EMPTY);
+
+        //copy the line without its leading spaces
+        List<FormattedText> trimmed = new ArrayList<>();
+        int toSkip = spaces;
+        for (TextPart part : parts)
+        {
+            int cut = Math.min(toSkip, part.text().length());
+            toSkip -= cut;
+
+            if (cut < part.text().length())
+                trimmed.add(FormattedText.of(part.text().substring(cut), part.style()));
+        }
+
+        //wrap the text in the space left after the indent, then put the indent back on every line
+        List<FormattedText> indented = new ArrayList<>();
+        for (FormattedText line : font.getSplitter().splitLines(FormattedText.composite(trimmed), maxWidth - indentWidth, Style.EMPTY))
+            indented.add(FormattedText.composite(FormattedText.of(indent), line));
+
+        return indented;
     }
 
     /**

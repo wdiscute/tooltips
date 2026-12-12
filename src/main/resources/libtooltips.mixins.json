@@ -11,6 +11,7 @@
   "client": [
     "ClientHooksMixin",
     "ClientTextTooltipMixin",
-    "GetNameMixin"
+    "GetNameMixin",
+    "TooltipMixin"
   ]
 }
