@@ -1,8 +1,8 @@
 package com.wdiscute.libtooltips;
 
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.network.chat.Style;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 
@@ -13,84 +13,74 @@ public class ColorEffect
 {
     public static MutableComponent process(String text, ItemStack stack, Entity entity)
     {
-        String[] parts = text.split(";");
-
-        if (parts.length < 2)
-            return Component.translatable(text);
-
         List<Integer> colors = new ArrayList<>();
 
         float phase = 1f;
         float waveDuration = 10f;
         boolean uniform = false;
 
-        for (int i = 0; i < parts.length - 1; i++)
+        String remaining = text;
+        boolean readingOptions = true;
+        while (readingOptions)
         {
+            int semi = remaining.indexOf(';');
+            String option = "";
+            if (semi != -1)
+                option = remaining.substring(0, semi);
+
             try
             {
-                if (parts[i].startsWith("uniform"))
-                {
+                if (option.startsWith("uniform"))
                     uniform = true;
-                    continue;
-                }
-
-                if (parts[i].startsWith("wave="))
-                {
-                    waveDuration = Float.parseFloat(parts[i].substring(5));
-                    continue;
-                }
-
-                if (parts[i].startsWith("w="))
-                {
-                    waveDuration = Float.parseFloat(parts[i].substring(2));
-                    continue;
-                }
-
-                if (parts[i].startsWith("phase="))
-                {
-                    phase = Float.parseFloat(parts[i].substring(6));
-                    continue;
-                }
-
-                if (parts[i].startsWith("p="))
-                {
-                    phase = Float.parseFloat(parts[i].substring(2));
-                    continue;
-                }
-
-                if (parts[i].startsWith("color="))
-                {
-                    colors.add((int) Long.parseLong(parts[i].substring(6), 16));
-                    continue;
-                }
-
-                if (parts[i].startsWith("c="))
-                {
-                    colors.add((int) Long.parseLong(parts[i].substring(2), 16));
-                    continue;
-                }
-            } catch (NumberFormatException ignored)
+                else if (option.startsWith("wave="))
+                    waveDuration = Float.parseFloat(option.substring(5));
+                else if (option.startsWith("w="))
+                    waveDuration = Float.parseFloat(option.substring(2));
+                else if (option.startsWith("phase="))
+                    phase = Float.parseFloat(option.substring(6));
+                else if (option.startsWith("p="))
+                    phase = Float.parseFloat(option.substring(2));
+                else if (option.startsWith("color="))
+                    colors.add((int) Long.parseLong(option.substring(6), 16));
+                else if (option.startsWith("c="))
+                    colors.add((int) Long.parseLong(option.substring(2), 16));
+                else
+                    readingOptions = false;
+            } catch (NumberFormatException e)
             {
+                readingOptions = false;
             }
+
+            if (readingOptions)
+                remaining = remaining.substring(semi + 1);
         }
 
-        if (colors.isEmpty())
-            return Component.translatable(text);
+        //text can be a translation key
+        if (I18n.exists(remaining))
+            remaining = I18n.get(remaining);
 
-        String translated = Component.translatable(parts[parts.length - 1]).getString();
+        //resolve tags inside the text
+        MutableComponent resolved = Tooltips.resolveTagsToComponent(remaining, stack, entity);
+
+        if (colors.isEmpty())
+            return resolved;
+
+        List<MutableComponent> chars = Tooltips.flattenToChars(resolved);
 
         MutableComponent result = Component.empty();
 
-        int length = translated.length();
+        int length = chars.size();
 
         for (int i = 0; i < length; i++)
         {
             double offset = length == 1 ? 0 : phase * i / (length - 1);
+            MutableComponent c = chars.get(i);
 
-            result.append(
-                    Component.literal(String.valueOf(translated.charAt(i)))
-                            .withStyle(Style.EMPTY.withColor(getColor(colors, uniform ? 0 : offset, waveDuration)))
-            );
+            //inner color tags win over this one
+            if (c.getStyle().getColor() == null)
+                c.setStyle(c.getStyle().withColor(getColor(colors, uniform ? 0 : offset, waveDuration)));
+
+            result.append(c);
         }
 
         return result;
