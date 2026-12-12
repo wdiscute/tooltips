@@ -4,13 +4,13 @@ loaderVersion="[2,]" #mandatory
 
 license="${mod_license}"
 
-issueTrackerURL="https://discord.gg/WsuFsGSegD" #optional
+issueTrackerURL="https://github.com/wdiscute/tooltips/issues" #optional
 
 [[mods]] #mandatory
 modId="libtooltips"
 version="${mod_version}"
 displayName="${mod_name}"
-displayURL="https://www.curseforge.com/minecraft/mc-mods/libtooltips"
+displayURL="https://cloudywd.dev/mods/libtooltips/"
 logoFile = "icon.png"
 authors="${mod_authors}" #optional
 description='''${mod_description}'''
